@@ -16,10 +16,12 @@ pub type Document = Vec<RdfQuad>;
 /// gRDF N-Quads document.
 pub type GrdfDocument = Vec<Quad>;
 
-pub fn document_from_str(string: &str) -> Result<(Document, CodeMap), parsing::Error> {
-	Document::parse_str(string)
+pub fn document_from_str(string: impl AsRef<str>) -> Result<(Document, CodeMap), parsing::Error> {
+	Document::parse_str(string.as_ref())
 }
 
-pub fn grdf_document_from_str(string: &str) -> Result<(GrdfDocument, CodeMap), parsing::Error> {
-	GrdfDocument::parse_str(string)
+pub fn grdf_document_from_str(
+	string: impl AsRef<str>,
+) -> Result<(GrdfDocument, CodeMap), parsing::Error> {
+	GrdfDocument::parse_str(string.as_ref())
 }

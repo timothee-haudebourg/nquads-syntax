@@ -1,8 +1,8 @@
 use super::BlankIdBuf;
 use decoded_char::DecodedChar;
-use iref::IriBuf;
 use langtag::LangTagBuf;
 use locspan::{Span, Spanned};
+use rdf_types::IriBuf;
 use std::{fmt, iter::Peekable};
 
 /// Lexing error.

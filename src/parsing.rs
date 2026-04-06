@@ -3,9 +3,8 @@ use crate::{
 	Document, GrdfDocument,
 };
 use decoded_char::DecodedChar;
-use iref::IriBuf;
 use locspan::{Span, Spanned};
-use rdf_types::{Id, Literal, LiteralType, LocalTerm, Quad, RdfQuad, XSD_STRING};
+use rdf_types::{Id, IriBuf, Literal, LiteralType, Quad, RdfQuad, Term, XSD_STRING};
 use std::fmt;
 
 #[derive(Debug)]
@@ -143,13 +142,13 @@ where
 		}
 	}
 
-	fn parse_term(&mut self) -> Result<(LocalTerm, Span), Error<E>> {
+	fn parse_term(&mut self) -> Result<(Term, Span), Error<E>> {
 		match self.next_token()? {
-			Some(Token::Iri(iri, span)) => Ok((LocalTerm::iri(iri), span)),
-			Some(Token::BlankNodeLabel(label, span)) => Ok((LocalTerm::Anonymous(label), span)),
+			Some(Token::Iri(iri, span)) => Ok((Term::iri(iri), span)),
+			Some(Token::BlankNodeLabel(label, span)) => Ok((Term::BlankId(label), span)),
 			Some(Token::StringLiteral(value, span)) => {
 				let (literal, span) = self.parse_literal(value, span)?;
-				Ok((LocalTerm::literal(literal), span))
+				Ok((Term::literal(literal), span))
 			}
 			Some(token) => {
 				let span = token.span();
@@ -159,7 +158,7 @@ where
 		}
 	}
 
-	fn parse_term_opt(&mut self) -> Result<Option<(LocalTerm, Span)>, Error<E>> {
+	fn parse_term_opt(&mut self) -> Result<Option<(Term, Span)>, Error<E>> {
 		match self.peek()? {
 			Some(Token::Dot(_)) => Ok(None),
 			_ => self.parse_term().map(Some),
