@@ -1,11 +1,11 @@
-use nquads_syntax::Parse;
+use nquads_syntax::NquadsParse;
 use std::path::Path;
 
 fn parse<P: AsRef<Path>>(path: P) {
-	stderrlog::new().init().ok();
+	let _ = env_logger::builder().is_test(true).try_init();
 	match std::fs::read_to_string(&path) {
 		Ok(buffer) => {
-			match nquads_syntax::Document::parse_str(&buffer) {
+			match nquads_syntax::NquadDocument::parse_str(&buffer) {
 				Ok(_) => (), // success!
 				Err(e) => {
 					log::error!("parse error: {e}");

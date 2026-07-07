@@ -1,19 +1,19 @@
 use crate::{
-	lexing::{Lexer, LexingError, Token},
-	Document, GrdfDocument,
+	GrdfNquadDocument, NquadDocument,
+	lexing::{Lexer, NquadsLexingError, Token},
 };
 use decoded_char::DecodedChar;
 use locspan::{Span, Spanned};
-use rdf_types::{Id, IriBuf, Literal, LiteralType, Quad, RdfQuad, Term, XSD_STRING};
+use rdf_syntax::{Id, IriBuf, Literal, LiteralType, Quad, RdfQuad, Term, XSD_STRING};
 use std::fmt;
 
 #[derive(Debug)]
-pub enum Error<E = LexingError> {
+pub enum NquadsError<E = NquadsLexingError> {
 	Lexer(E),
 	Unexpected(Option<Token>, Span),
 }
 
-impl<E: fmt::Display> fmt::Display for Error<E> {
+impl<E: fmt::Display> fmt::Display for NquadsError<E> {
 	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
 		match self {
 			Self::Unexpected(None, _) => write!(f, "unexpected end of file"),
@@ -23,7 +23,7 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
 	}
 }
 
-impl<E: 'static + std::error::Error> std::error::Error for Error<E> {
+impl<E: 'static + std::error::Error> std::error::Error for NquadsError<E> {
 	fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
 		match self {
 			Self::Lexer(e) => Some(e),
@@ -32,13 +32,13 @@ impl<E: 'static + std::error::Error> std::error::Error for Error<E> {
 	}
 }
 
-pub struct Parser<L> {
+pub struct NquadsParser<L> {
 	lexer: L,
 	position: usize,
 	pending: Option<Token>,
 }
 
-impl<L> Parser<L> {
+impl<L> NquadsParser<L> {
 	pub fn new(lexer: L) -> Self {
 		Self {
 			lexer,
@@ -48,14 +48,14 @@ impl<L> Parser<L> {
 	}
 }
 
-impl<L, E> Parser<L>
+impl<L, E> NquadsParser<L>
 where
 	L: Iterator<Item = Result<Token, E>>,
 {
-	fn next_token(&mut self) -> Result<Option<Token>, Error<E>> {
+	fn next_token(&mut self) -> Result<Option<Token>, NquadsError<E>> {
 		let token = match self.pending.take() {
 			Some(token) => Some(token),
-			None => self.lexer.next().transpose().map_err(Error::Lexer)?,
+			None => self.lexer.next().transpose().map_err(NquadsError::Lexer)?,
 		};
 
 		if let Some(token) = &token {
@@ -66,9 +66,9 @@ where
 	}
 
 	#[allow(clippy::type_complexity)]
-	fn peek(&mut self) -> Result<Option<&Token>, Error<E>> {
+	fn peek(&mut self) -> Result<Option<&Token>, NquadsError<E>> {
 		if self.pending.is_none() {
-			self.pending = self.lexer.next().transpose().map_err(Error::Lexer)?;
+			self.pending = self.lexer.next().transpose().map_err(NquadsError::Lexer)?;
 		}
 
 		Ok(self.pending.as_ref())
@@ -79,7 +79,7 @@ where
 		&mut self,
 		value: String,
 		mut span: Span,
-	) -> Result<(Literal, Span), Error<E>> {
+	) -> Result<(Literal, Span), NquadsError<E>> {
 		match self.peek()? {
 			Some(Token::LangTag(_, _)) => {
 				let Some(Token::LangTag(tag, tag_span)) = self.next_token()? else {
@@ -100,9 +100,9 @@ where
 					}
 					Some(token) => {
 						let span = token.span();
-						Err(Error::Unexpected(Some(token), span))
+						Err(NquadsError::Unexpected(Some(token), span))
 					}
-					None => Err(Error::Unexpected(None, self.position.into())),
+					None => Err(NquadsError::Unexpected(None, self.position.into())),
 				}
 			}
 			_ => Ok((
@@ -112,37 +112,37 @@ where
 		}
 	}
 
-	fn parse_iri(&mut self) -> Result<(IriBuf, Span), Error<E>> {
+	fn parse_iri(&mut self) -> Result<(IriBuf, Span), NquadsError<E>> {
 		match self.next_token()? {
 			Some(Token::Iri(iri, span)) => Ok((iri, span)),
 			Some(token) => {
 				let span = token.span();
-				Err(Error::Unexpected(Some(token), span))
+				Err(NquadsError::Unexpected(Some(token), span))
 			}
-			None => Err(Error::Unexpected(None, self.position.into())),
+			None => Err(NquadsError::Unexpected(None, self.position.into())),
 		}
 	}
 
-	fn parse_id(&mut self) -> Result<(Id, Span), Error<E>> {
+	fn parse_id(&mut self) -> Result<(Id, Span), NquadsError<E>> {
 		match self.next_token()? {
 			Some(Token::Iri(iri, span)) => Ok((Id::Iri(iri), span)),
 			Some(Token::BlankNodeLabel(label, span)) => Ok((Id::BlankId(label), span)),
 			Some(token) => {
 				let span = token.span();
-				Err(Error::Unexpected(Some(token), span))
+				Err(NquadsError::Unexpected(Some(token), span))
 			}
-			None => Err(Error::Unexpected(None, self.position.into())),
+			None => Err(NquadsError::Unexpected(None, self.position.into())),
 		}
 	}
 
-	fn parse_id_opt(&mut self) -> Result<Option<(Id, Span)>, Error<E>> {
+	fn parse_id_opt(&mut self) -> Result<Option<(Id, Span)>, NquadsError<E>> {
 		match self.peek()? {
 			Some(Token::Dot(_)) => Ok(None),
 			_ => self.parse_id().map(Some),
 		}
 	}
 
-	fn parse_term(&mut self) -> Result<(Term, Span), Error<E>> {
+	fn parse_term(&mut self) -> Result<(Term, Span), NquadsError<E>> {
 		match self.next_token()? {
 			Some(Token::Iri(iri, span)) => Ok((Term::iri(iri), span)),
 			Some(Token::BlankNodeLabel(label, span)) => Ok((Term::BlankId(label), span)),
@@ -152,31 +152,31 @@ where
 			}
 			Some(token) => {
 				let span = token.span();
-				Err(Error::Unexpected(Some(token), span))
+				Err(NquadsError::Unexpected(Some(token), span))
 			}
-			None => Err(Error::Unexpected(None, self.position.into())),
+			None => Err(NquadsError::Unexpected(None, self.position.into())),
 		}
 	}
 
-	fn parse_term_opt(&mut self) -> Result<Option<(Term, Span)>, Error<E>> {
+	fn parse_term_opt(&mut self) -> Result<Option<(Term, Span)>, NquadsError<E>> {
 		match self.peek()? {
 			Some(Token::Dot(_)) => Ok(None),
 			_ => self.parse_term().map(Some),
 		}
 	}
 
-	fn parse_dot(&mut self) -> Result<Span, Error<E>> {
+	fn parse_dot(&mut self) -> Result<Span, NquadsError<E>> {
 		match self.next_token()? {
 			Some(Token::Dot(span)) => Ok(span),
 			Some(token) => {
 				let span = token.span();
-				Err(Error::Unexpected(Some(token), span))
+				Err(NquadsError::Unexpected(Some(token), span))
 			}
-			None => Err(Error::Unexpected(None, self.position.into())),
+			None => Err(NquadsError::Unexpected(None, self.position.into())),
 		}
 	}
 
-	fn parse_quad(&mut self) -> Result<(RdfQuad, QuadSpans), Error<E>> {
+	fn parse_quad(&mut self) -> Result<(RdfQuad, NquadsCodeMapEntry), NquadsError<E>> {
 		let (s, s_span) = self.parse_id()?;
 		let (p, p_span) = self.parse_iri()?;
 		let (o, o_span) = self.parse_term()?;
@@ -185,11 +185,14 @@ where
 		let span = s_span.union(dot_span);
 		Ok((
 			Quad(s, p, o, g),
-			(span, Quad(s_span, p_span, o_span, g_span)),
+			NquadsCodeMapEntry {
+				quad: span,
+				components: Quad(s_span, p_span, o_span, g_span),
+			},
 		))
 	}
 
-	fn parse_grdf_quad(&mut self) -> Result<(Quad, QuadSpans), Error<E>> {
+	fn parse_grdf_quad(&mut self) -> Result<(Quad<Term>, NquadsCodeMapEntry), NquadsError<E>> {
 		let (s, s_span) = self.parse_term()?;
 		let (p, p_span) = self.parse_term()?;
 		let (o, o_span) = self.parse_term()?;
@@ -198,11 +201,14 @@ where
 		let span = s_span.union(dot_span);
 		Ok((
 			Quad(s, p, o, g),
-			(span, Quad(s_span, p_span, o_span, g_span)),
+			NquadsCodeMapEntry {
+				quad: span,
+				components: Quad(s_span, p_span, o_span, g_span),
+			},
 		))
 	}
 
-	fn parse_document(&mut self) -> Result<(Vec<RdfQuad>, CodeMap), Error<E>> {
+	fn parse_document(&mut self) -> Result<(Vec<RdfQuad>, NquadsCodeMap), NquadsError<E>> {
 		let mut quads = Vec::new();
 		let mut spans = Vec::new();
 
@@ -215,7 +221,7 @@ where
 		Ok((quads, spans))
 	}
 
-	fn parse_grdf_document(&mut self) -> Result<(Vec<Quad>, CodeMap), Error<E>> {
+	fn parse_grdf_document(&mut self) -> Result<(Vec<Quad<Term>>, NquadsCodeMap), NquadsError<E>> {
 		let mut quads = Vec::new();
 		let mut spans = Vec::new();
 
@@ -236,27 +242,33 @@ fn split_option<A, B>(value: Option<(A, B)>) -> (Option<A>, Option<B>) {
 	}
 }
 
-pub type QuadSpans = (Span, Quad<Span>);
+pub type NquadsCodeMap = Vec<NquadsCodeMapEntry>;
 
-pub type CodeMap = Vec<QuadSpans>;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NquadsCodeMapEntry {
+	pub quad: Span,
+	pub components: Quad<Span>,
+}
 
-pub trait Parse: Sized {
+pub trait NquadsParse: Sized {
 	#[allow(clippy::type_complexity)]
-	fn parse_with<L, E>(parser: &mut Parser<L>) -> Result<(Self, CodeMap), Error<E>>
+	fn parse_with<L, E>(
+		parser: &mut NquadsParser<L>,
+	) -> Result<(Self, NquadsCodeMap), NquadsError<E>>
 	where
 		L: Iterator<Item = Result<Token, E>>;
 
 	#[inline(always)]
-	fn parse<C, E>(chars: C) -> Result<(Self, CodeMap), Error<LexingError<E>>>
+	fn parse<C, E>(chars: C) -> Result<(Self, NquadsCodeMap), NquadsError<NquadsLexingError<E>>>
 	where
 		C: Iterator<Item = Result<DecodedChar, E>>,
 	{
-		let mut parser = Parser::new(Lexer::new(chars));
+		let mut parser = NquadsParser::new(Lexer::new(chars));
 		Self::parse_with(&mut parser)
 	}
 
 	#[inline(always)]
-	fn parse_infallible<C>(chars: C) -> Result<(Self, CodeMap), Error>
+	fn parse_infallible<C>(chars: C) -> Result<(Self, NquadsCodeMap), NquadsError>
 	where
 		C: Iterator<Item = DecodedChar>,
 	{
@@ -264,7 +276,9 @@ pub trait Parse: Sized {
 	}
 
 	#[inline(always)]
-	fn parse_utf8<C, E>(chars: C) -> Result<(Self, CodeMap), Error<LexingError<E>>>
+	fn parse_utf8<C, E>(
+		chars: C,
+	) -> Result<(Self, NquadsCodeMap), NquadsError<NquadsLexingError<E>>>
 	where
 		C: Iterator<Item = Result<char, E>>,
 	{
@@ -272,7 +286,7 @@ pub trait Parse: Sized {
 	}
 
 	#[inline(always)]
-	fn parse_utf8_infallible<C>(chars: C) -> Result<(Self, CodeMap), Error>
+	fn parse_utf8_infallible<C>(chars: C) -> Result<(Self, NquadsCodeMap), NquadsError>
 	where
 		C: Iterator<Item = char>,
 	{
@@ -280,7 +294,9 @@ pub trait Parse: Sized {
 	}
 
 	#[inline(always)]
-	fn parse_utf16<C, E>(chars: C) -> Result<(Self, CodeMap), Error<LexingError<E>>>
+	fn parse_utf16<C, E>(
+		chars: C,
+	) -> Result<(Self, NquadsCodeMap), NquadsError<NquadsLexingError<E>>>
 	where
 		C: Iterator<Item = Result<char, E>>,
 	{
@@ -288,7 +304,7 @@ pub trait Parse: Sized {
 	}
 
 	#[inline(always)]
-	fn parse_utf16_infallible<C>(chars: C) -> Result<(Self, CodeMap), Error>
+	fn parse_utf16_infallible<C>(chars: C) -> Result<(Self, NquadsCodeMap), NquadsError>
 	where
 		C: Iterator<Item = char>,
 	{
@@ -296,13 +312,15 @@ pub trait Parse: Sized {
 	}
 
 	#[inline(always)]
-	fn parse_str(string: &str) -> Result<(Self, CodeMap), Error> {
+	fn parse_str(string: &str) -> Result<(Self, NquadsCodeMap), NquadsError> {
 		Self::parse_utf8_infallible(string.chars())
 	}
 }
 
-impl Parse for Document {
-	fn parse_with<L, E>(parser: &mut Parser<L>) -> Result<(Self, CodeMap), Error<E>>
+impl NquadsParse for NquadDocument {
+	fn parse_with<L, E>(
+		parser: &mut NquadsParser<L>,
+	) -> Result<(Self, NquadsCodeMap), NquadsError<E>>
 	where
 		L: Iterator<Item = Result<Token, E>>,
 	{
@@ -310,8 +328,10 @@ impl Parse for Document {
 	}
 }
 
-impl Parse for GrdfDocument {
-	fn parse_with<L, E>(parser: &mut Parser<L>) -> Result<(Self, CodeMap), Error<E>>
+impl NquadsParse for GrdfNquadDocument {
+	fn parse_with<L, E>(
+		parser: &mut NquadsParser<L>,
+	) -> Result<(Self, NquadsCodeMap), NquadsError<E>>
 	where
 		L: Iterator<Item = Result<Token, E>>,
 	{

@@ -1,7 +1,5 @@
 [package]
 name = "nquads-syntax"
-version = "0.19.0"
-edition = "2021"
 authors = ["Timothée Haudebourg <author@haudebourg.net>"]
 description = "RDF 1.1 N-Quads parser with code mapping metadata"
 categories = ["parsing"]
@@ -10,14 +8,15 @@ repository = "https://github.com/timothee-haudebourg/nquads-syntax"
 documentation = "https://docs.rs/nquads-syntax"
 license = "MIT/Apache-2.0"
 readme = "README.md"
+edition = "2024"
+rust-version = "1.96.0"
+version = "0.19.0"
 
 [dependencies]
 decoded-char = "0.1.1"
-langtag = "0.4.0"
-locspan = "0.9.2"
-rdf-types.path = "/home/work/Documents/Community/RDF/rdf-types/"
+locspan = "1.0"
+rdf-syntax = "1.0"
 
 [dev-dependencies]
-codespan-reporting = "0.11.1"
-log = "0.4.17"
-stderrlog = "0.5.3"
+log = "0.4.33"
+env_logger = "0.11.11"

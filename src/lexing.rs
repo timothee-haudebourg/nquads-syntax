@@ -1,13 +1,11 @@
-use super::BlankIdBuf;
 use decoded_char::DecodedChar;
-use langtag::LangTagBuf;
 use locspan::{Span, Spanned};
-use rdf_types::IriBuf;
+use rdf_syntax::{BlankIdBuf, IriBuf, LangTagBuf};
 use std::{fmt, iter::Peekable};
 
 /// Lexing error.
 #[derive(Debug)]
-pub enum LexingError<E = std::convert::Infallible> {
+pub enum NquadsLexingError<E = std::convert::Infallible> {
 	InvalidLangTag(Span),
 	InvalidCodepoint(u32, Span),
 	InvalidIriRef(String, Span),
@@ -15,7 +13,7 @@ pub enum LexingError<E = std::convert::Infallible> {
 	Stream(E),
 }
 
-impl<E: fmt::Display> fmt::Display for LexingError<E> {
+impl<E: fmt::Display> fmt::Display for NquadsLexingError<E> {
 	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
 		match self {
 			Self::InvalidLangTag(_) => write!(f, "invalid language tag"),
@@ -30,7 +28,7 @@ impl<E: fmt::Display> fmt::Display for LexingError<E> {
 	}
 }
 
-impl<E: 'static + std::error::Error> std::error::Error for LexingError<E> {
+impl<E: 'static + std::error::Error> std::error::Error for NquadsLexingError<E> {
 	fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
 		match self {
 			Self::Stream(e) => Some(e),
@@ -104,7 +102,7 @@ impl fmt::Display for DisplayStringLiteral<'_> {
 struct Chars<C: Iterator>(Peekable<C>);
 
 impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Chars<C> {
-	fn peek(&mut self) -> Result<Option<DecodedChar>, LexingError<E>> {
+	fn peek(&mut self) -> Result<Option<DecodedChar>, NquadsLexingError<E>> {
 		match self.0.peek() {
 			None => Ok(None),
 			Some(Ok(c)) => Ok(Some(*c)),
@@ -112,8 +110,8 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Chars<C> {
 		}
 	}
 
-	fn next(&mut self) -> Result<Option<DecodedChar>, LexingError<E>> {
-		self.0.next().transpose().map_err(LexingError::Stream)
+	fn next(&mut self) -> Result<Option<DecodedChar>, NquadsLexingError<E>> {
+		self.0.next().transpose().map_err(NquadsLexingError::Stream)
 	}
 }
 
@@ -157,16 +155,16 @@ impl<C: Iterator<Item = Result<DecodedChar, E>>, E> Lexer<C, E> {
 }
 
 impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
-	fn peek_decoded_char(&mut self) -> Result<Option<DecodedChar>, LexingError<E>> {
+	fn peek_decoded_char(&mut self) -> Result<Option<DecodedChar>, NquadsLexingError<E>> {
 		self.chars.peek()
 	}
 
-	fn peek_char(&mut self) -> Result<Option<char>, LexingError<E>> {
+	fn peek_char(&mut self) -> Result<Option<char>, NquadsLexingError<E>> {
 		self.peek_decoded_char()
 			.map(|c| c.map(DecodedChar::into_char))
 	}
 
-	fn next_char(&mut self) -> Result<Option<char>, LexingError<E>> {
+	fn next_char(&mut self) -> Result<Option<char>, NquadsLexingError<E>> {
 		match self.chars.next()? {
 			Some(c) => {
 				self.pos.span.push(c.len());
@@ -178,12 +176,12 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 		}
 	}
 
-	fn expect_char(&mut self) -> Result<char, LexingError<E>> {
+	fn expect_char(&mut self) -> Result<char, NquadsLexingError<E>> {
 		self.next_char()?
-			.ok_or_else(|| LexingError::Unexpected(None, self.pos.last()))
+			.ok_or_else(|| NquadsLexingError::Unexpected(None, self.pos.last()))
 	}
 
-	fn skip_whitespaces(&mut self) -> Result<(), LexingError<E>> {
+	fn skip_whitespaces(&mut self) -> Result<(), NquadsLexingError<E>> {
 		while let Some(c) = self.peek_char()? {
 			if c.is_whitespace() {
 				self.next_char()?;
@@ -204,7 +202,7 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 	/// outside an IRIREF or STRING_LITERAL_QUOTE,
 	/// and continue to the end of line (EOL) or end of file
 	/// if there is no end of line after the comment marker.
-	fn next_comment(&mut self) -> Result<(), LexingError<E>> {
+	fn next_comment(&mut self) -> Result<(), NquadsLexingError<E>> {
 		loop {
 			if matches!(self.next_char()?, None | Some('\n')) {
 				break Ok(());
@@ -213,14 +211,14 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 	}
 
 	/// Parses the rest of a lang tag, after the first `@` character.
-	fn next_langtag(&mut self) -> Result<(LangTagBuf, Span), LexingError<E>> {
+	fn next_langtag(&mut self) -> Result<(LangTagBuf, Span), NquadsLexingError<E>> {
 		let mut tag = String::new();
 
 		loop {
 			match self.peek_char()? {
 				None => {
 					if tag.is_empty() {
-						return Err(LexingError::InvalidLangTag(self.pos.current()));
+						return Err(NquadsLexingError::InvalidLangTag(self.pos.current()));
 					} else {
 						break;
 					}
@@ -230,13 +228,13 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 						tag.push(self.expect_char()?);
 					} else if c.is_whitespace() || c == '-' {
 						if tag.is_empty() {
-							return Err(LexingError::InvalidLangTag(self.pos.current()));
+							return Err(NquadsLexingError::InvalidLangTag(self.pos.current()));
 						} else {
 							break;
 						}
 					} else {
 						self.next_char()?;
-						return Err(LexingError::Unexpected(Some(c), self.pos.last()));
+						return Err(NquadsLexingError::Unexpected(Some(c), self.pos.last()));
 					}
 				}
 			}
@@ -255,18 +253,18 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 					Some(c) => {
 						if c.is_whitespace() {
 							if empty_subtag {
-								return Err(LexingError::InvalidLangTag(self.pos.current()));
+								return Err(NquadsLexingError::InvalidLangTag(self.pos.current()));
 							} else {
 								break;
 							}
 						} else {
 							self.next_char()?;
-							return Err(LexingError::Unexpected(Some(c), self.pos.last()));
+							return Err(NquadsLexingError::Unexpected(Some(c), self.pos.last()));
 						}
 					}
 					None => {
 						if empty_subtag {
-							return Err(LexingError::InvalidLangTag(self.pos.current()));
+							return Err(NquadsLexingError::InvalidLangTag(self.pos.current()));
 						} else {
 							break;
 						}
@@ -277,12 +275,12 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 
 		match LangTagBuf::new(tag) {
 			Ok(tag) => Ok((tag, self.pos.current())),
-			Err(_) => Err(LexingError::InvalidLangTag(self.pos.current())),
+			Err(_) => Err(NquadsLexingError::InvalidLangTag(self.pos.current())),
 		}
 	}
 
 	/// Parses an IRI, starting after the first `<` until the closing `>`.
-	fn next_iri(&mut self) -> Result<(IriBuf, Span), LexingError<E>> {
+	fn next_iri(&mut self) -> Result<(IriBuf, Span), NquadsLexingError<E>> {
 		let mut iri = String::new();
 
 		loop {
@@ -294,7 +292,7 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 						Some('u') => self.next_uchar(span, 4)?,
 						Some('U') => self.next_uchar(span, 8)?,
 						unexpected => {
-							return Err(LexingError::Unexpected(unexpected, self.pos.last()))
+							return Err(NquadsLexingError::Unexpected(unexpected, self.pos.last()));
 						}
 					};
 
@@ -305,29 +303,29 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 						c,
 						'\u{00}'..='\u{20}' | '<' | '>' | '"' | '{' | '}' | '|' | '^' | '`' | '\\'
 					) {
-						return Err(LexingError::Unexpected(Some(c), self.pos.last()));
+						return Err(NquadsLexingError::Unexpected(Some(c), self.pos.last()));
 					}
 
 					iri.push(c)
 				}
-				None => return Err(LexingError::Unexpected(None, self.pos.end())),
+				None => return Err(NquadsLexingError::Unexpected(None, self.pos.end())),
 			}
 		}
 
 		match IriBuf::new(iri) {
 			Ok(iri) => Ok((iri, self.pos.current())),
-			Err(e) => Err(LexingError::InvalidIriRef(e.0, self.pos.current())),
+			Err(e) => Err(NquadsLexingError::InvalidIriRef(e.0, self.pos.current())),
 		}
 	}
 
-	fn next_uchar(&mut self, mut span: Span, len: u8) -> Result<char, LexingError<E>> {
+	fn next_uchar(&mut self, mut span: Span, len: u8) -> Result<char, NquadsLexingError<E>> {
 		let mut codepoint = 0;
 
 		for _ in 0..len {
 			let c = self.expect_char()?;
 			match c.to_digit(16) {
 				Some(d) => codepoint = codepoint << 4 | d,
-				None => return Err(LexingError::Unexpected(Some(c), self.pos.last())),
+				None => return Err(NquadsLexingError::Unexpected(Some(c), self.pos.last())),
 			}
 		}
 
@@ -335,12 +333,12 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 
 		match char::try_from(codepoint) {
 			Ok(c) => Ok(c),
-			Err(_) => Err(LexingError::InvalidCodepoint(codepoint, span)),
+			Err(_) => Err(NquadsLexingError::InvalidCodepoint(codepoint, span)),
 		}
 	}
 
 	/// Parses a string literal, starting after the first `"` until the closing `"`.
-	fn next_string_literal(&mut self) -> Result<(String, Span), LexingError<E>> {
+	fn next_string_literal(&mut self) -> Result<(String, Span), NquadsLexingError<E>> {
 		let mut string = String::new();
 
 		loop {
@@ -360,7 +358,7 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 						Some('"') => '"',
 						Some('\\') => '\\',
 						unexpected => {
-							return Err(LexingError::Unexpected(unexpected, self.pos.last()))
+							return Err(NquadsLexingError::Unexpected(unexpected, self.pos.last()));
 						}
 					};
 
@@ -368,12 +366,12 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 				}
 				Some(c) => {
 					if matches!(c, '\n' | '\r') {
-						return Err(LexingError::Unexpected(Some(c), self.pos.last()));
+						return Err(NquadsLexingError::Unexpected(Some(c), self.pos.last()));
 					}
 
 					string.push(c)
 				}
-				None => return Err(LexingError::Unexpected(None, self.pos.end())),
+				None => return Err(NquadsLexingError::Unexpected(None, self.pos.end())),
 			}
 		}
 
@@ -381,7 +379,7 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 	}
 
 	/// Parses a blank node label, starting after the first `_`.
-	fn next_blank_node_label(&mut self) -> Result<(BlankIdBuf, Span), LexingError<E>> {
+	fn next_blank_node_label(&mut self) -> Result<(BlankIdBuf, Span), NquadsLexingError<E>> {
 		match self.next_char()? {
 			Some(':') => {
 				let mut label = String::new();
@@ -403,10 +401,10 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 								}
 								_ if last_is_pn_chars => break,
 								unexpected => {
-									return Err(LexingError::Unexpected(
+									return Err(NquadsLexingError::Unexpected(
 										unexpected,
 										self.pos.last(),
-									))
+									));
 								}
 							}
 						}
@@ -416,16 +414,16 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Lexer<C, E> {
 							self.pos.current(),
 						))
 					}
-					unexpected => Err(LexingError::Unexpected(unexpected, self.pos.last())),
+					unexpected => Err(NquadsLexingError::Unexpected(unexpected, self.pos.last())),
 				}
 			}
-			unexpected => Err(LexingError::Unexpected(unexpected, self.pos.last())),
+			unexpected => Err(NquadsLexingError::Unexpected(unexpected, self.pos.last())),
 		}
 	}
 }
 
 impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Iterator for Lexer<C, E> {
-	type Item = Result<Token, LexingError<E>>;
+	type Item = Result<Token, NquadsLexingError<E>>;
 
 	fn next(&mut self) -> Option<Self::Item> {
 		if let Err(e) = self.skip_whitespaces() {
@@ -451,11 +449,14 @@ impl<E, C: Iterator<Item = Result<DecodedChar, E>>> Iterator for Lexer<C, E> {
 			},
 			Ok(Some('^')) => match self.next_char() {
 				Ok(Some('^')) => Some(Ok(Token::Carets(self.pos.current()))),
-				Ok(unexpected) => Some(Err(LexingError::Unexpected(unexpected, self.pos.last()))),
+				Ok(unexpected) => Some(Err(NquadsLexingError::Unexpected(
+					unexpected,
+					self.pos.last(),
+				))),
 				Err(e) => Some(Err(e)),
 			},
 			Ok(Some('.')) => Some(Ok(Token::Dot(self.pos.current()))),
-			Ok(Some(c)) => Some(Err(LexingError::Unexpected(Some(c), self.pos.last()))),
+			Ok(Some(c)) => Some(Err(NquadsLexingError::Unexpected(Some(c), self.pos.last()))),
 			Ok(None) => None,
 			Err(e) => Some(Err(e)),
 		}
