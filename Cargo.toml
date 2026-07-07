@@ -10,7 +10,7 @@ license = "MIT/Apache-2.0"
 readme = "README.md"
 edition = "2024"
 rust-version = "1.96.0"
-version = "0.19.0"
+version = "0.20.0"
 
 [dependencies]
 decoded-char = "0.1.1"
