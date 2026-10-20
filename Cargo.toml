@@ -15,7 +15,7 @@ version = "0.20.0"
 [dependencies]
 decoded-char = "0.1.1"
 locspan = "1.0"
-rdf-syntax = "1.0"
+rdf-syntax = "2.0"
 
 [dev-dependencies]
 log = "0.4.33"
